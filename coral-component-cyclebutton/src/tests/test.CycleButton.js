@@ -595,7 +595,7 @@ describe('CycleButton', function () {
       document.addEventListener('click', spy);
 
       // We click on the first action available
-      el._elements.actionList.items.first().click();
+      el._elements.selectList.querySelector('coral-selectlist-item[role="menuitem"]').click();
 
       expect(spy.callCount).to.equal(1, 'spy called once after clicking actions actionList item');
       expect(spy.args[0][0].target.tagName.toLowerCase()).to.equal('coral-cyclebutton-action');
@@ -721,33 +721,32 @@ describe('CycleButton', function () {
       }
     });
 
-    it('should keep the actions selectList hidden when there are no actions', function () {
-      const el = helpers.build(SNIPPET_THREEITEMS);
-      expect(el.actions.length).to.equal(0);
-      el.querySelector('#btn1').click();
-
-      expect(el._elements.actionList.hasAttribute('hidden')).to.be.true;
-      expect(el._elements.separator.hasAttribute('hidden')).to.be.true;
-    });
-
-    it('should show the actions selectList when there are actions', function () {
+    it('should render items and actions in a single list', function () {
       const el = helpers.build(SNIPPET_WITHACTIONS);
       el.querySelector('#btn1').click();
 
-      expect(el._elements.actionList.hasAttribute('hidden')).to.be.false;
-      expect(el._elements.actionList.getAttribute('role')).to.equal('presentation');
-      expect(el._elements.separator.hasAttribute('hidden')).to.be.false;
-      expect(el._elements.separator.getAttribute('role')).to.equal('separator');
+      expect(el._elements.actionList).to.be.undefined;
+      expect(el._elements.separator).to.be.undefined;
+      expect(el._elements.overlay.querySelectorAll('coral-selectlist').length).to.equal(1, 'only one list');
+      expect(el._elements.selectList.items.getAll().length).to.equal(5, 'items and actions are in the same list');
     });
 
-    it('should render appropriate role on selectList and actionList items', function () {
+    it('should render appropriate role on list items', function () {
       const el = helpers.build(SNIPPET_WITHACTIONS);
       el.querySelector('#btn1').click();
 
       expect(el._elements.selectList.getAttribute('role')).to.equal('group', 'selectList should have role="group"');
-      expect(el._elements.selectList.querySelectorAll('coral-selectlist-item[role="menuitemradio"]').length).to.equal(3, 'selectList items should have role="menuitemradio"');
-      expect(el._elements.actionList.getAttribute('role')).to.equal('presentation', 'actionList should have role="presentation"');
-      expect(el._elements.actionList.querySelectorAll('button[is="coral-buttonlist-item"][role="menuitem"]').length).to.equal(2, 'actionList items should have role="menuitem"');
+      expect(el._elements.selectList.querySelectorAll('coral-selectlist-item[role="menuitemradio"]').length).to.equal(3, 'items should have role="menuitemradio"');
+      expect(el._elements.selectList.querySelectorAll('coral-selectlist-item[role="menuitem"]').length).to.equal(2, 'actions should have role="menuitem"');
+    });
+
+    it('should not select an action when it is clicked', function () {
+      const el = helpers.build(SNIPPET_WITHACTIONS);
+      el.querySelector('#btn1').click();
+
+      const selected = el.selectedItem;
+      el._elements.selectList.querySelector('coral-selectlist-item[role="menuitem"]').click();
+      expect(el.selectedItem).to.equal(selected);
     });
 
     it('should switch between inline/overlay selection when adding/removing nodes', function (done) {
@@ -889,7 +888,7 @@ describe('CycleButton', function () {
       el._elements.button.click();
 
       const items = el.actions.getAll();
-      const listItems = el._elements.actionList.items.getAll();
+      const listItems = el._elements.selectList.items.getAll().filter(i => i._originalAction);
 
       items.forEach((item, index) => {
         expect(item.content.innerHTML).to.equal(listItems[index].content.innerHTML, 'Actions should include the HTML');
@@ -989,7 +988,7 @@ describe('CycleButton', function () {
 
       helpers.next(function () {
         // we click on the second action
-        var actionItems = el._elements.actionList.items.getAll();
+        var actionItems = el._elements.selectList.items.getAll().filter(i => i._originalAction);
         // selects the 1st item
         actionItems[0].click();
 
@@ -1015,7 +1014,7 @@ describe('CycleButton', function () {
 
       helpers.next(function () {
         // we click on the second action
-        var actionItems = el._elements.actionList.items.getAll();
+        var actionItems = el._elements.selectList.items.getAll().filter(i => i._originalAction);
         // selects the 2nd item
         actionItems[1].click();
 

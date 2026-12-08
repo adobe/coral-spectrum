@@ -15,7 +15,7 @@ import '../../../coral-component-popover';
 import '../../../coral-component-button';
 import CycleButtonItem from './CycleButtonItem';
 import {Icon} from '../../../coral-component-icon';
-import {ButtonList, SelectList} from '../../../coral-component-list';
+import {SelectList} from '../../../coral-component-list';
 import {SelectableCollection} from '../../../coral-collection';
 import base from '../templates/base';
 import {transform, validate, commons} from '../../../coral-utils';
@@ -102,7 +102,6 @@ const CycleButton = Decorator(class extends BaseComponent(HTMLElement) {
     const overlayId = overlay.id;
 
     // Overlay
-    events[`global:capture:click #${overlayId} button[is="coral-buttonlist-item"]`] = '_onActionClick';
     events[`global:capture:coral-selectlist:beforechange #${overlayId}`] = '_onSelectListBeforeChange';
     events[`global:capture:coral-selectlist:change #${overlayId}`] = '_onSelectListChange';
     // Keyboard interaction
@@ -458,7 +457,16 @@ const CycleButton = Decorator(class extends BaseComponent(HTMLElement) {
 
   /** @private */
   _onSelectListBeforeChange(event) {
-    if (event.detail.item.selected) {
+    const listItem = event.detail.item;
+
+    // Actions share the list with the items but are never selectable
+    if (listItem._originalAction) {
+      event.preventDefault();
+      this._triggerAction(event, listItem);
+      return;
+    }
+
+    if (listItem.selected) {
       event.preventDefault();
       if (!this._isPopulatingLists) {
         // Hide the overlay, cleanup will be done before overlay.show()
@@ -494,17 +502,14 @@ const CycleButton = Decorator(class extends BaseComponent(HTMLElement) {
   }
 
   /** @private */
-  _onActionClick(event) {
-    event.stopPropagation();
-
-    const item = event.matchedTarget;
-    const proxyEvent = item._originalItem.trigger('click');
+  _triggerAction(event, listItem) {
+    const proxyEvent = listItem._originalAction.trigger('click');
 
     if (!proxyEvent.defaultPrevented) {
       this._hideOverlay();
     }
 
-    this._trackEvent('selected', 'coral-cyclebutton-action', event, item);
+    this._trackEvent('selected', 'coral-cyclebutton-action', event, listItem);
   }
 
   /** @private */
@@ -602,7 +607,7 @@ const CycleButton = Decorator(class extends BaseComponent(HTMLElement) {
     const actions = this.actions.getAll();
     return items
       .concat(actions)
-      .map(item => item._selectListItem || item._buttonListItem)
+      .map(item => item._selectListItem)
       .filter(item => {
         !item.hasAttribute('hidden') &&
         !item.hasAttribute('disabled') &&
@@ -668,19 +673,27 @@ const CycleButton = Decorator(class extends BaseComponent(HTMLElement) {
 
   /** @ignore */
   _getActionListItem(action) {
-    const actionListItem = new ButtonList.Item();
-
-    actionListItem.icon = action.icon;
-    actionListItem.disabled = action.disabled;
-    actionListItem.setAttribute('role', action.getAttribute('role'));
-    actionListItem.tabIndex = action.tabIndex;
+    // Actions are rendered in the same list as the items, as plain menu items
+    const actionListItem = new SelectList.Item();
 
     // Needs to be reflected on the generated Action.
     actionListItem.trackingElement = action.trackingElement;
-    actionListItem.content.innerHTML = action.content.innerHTML;
 
-    actionListItem._originalItem = action;
-    action._buttonListItem = actionListItem;
+    // We do first the content, so that the icon is not destroyed
+    const actionListItemContent = new SelectList.Item.Content();
+    actionListItemContent.innerHTML = action.content.innerHTML;
+    actionListItem.content = actionListItemContent;
+
+    if (action.icon) {
+      actionListItem.icon = action.icon;
+    }
+
+    actionListItem.disabled = action.disabled;
+    actionListItem.setAttribute('role', action.getAttribute('role'));
+    actionListItem.removeAttribute('aria-selected');
+
+    actionListItem._originalAction = action;
+    action._selectListItem = actionListItem;
 
     return actionListItem;
   }
@@ -688,24 +701,20 @@ const CycleButton = Decorator(class extends BaseComponent(HTMLElement) {
   /** @ignore */
   _populateLists() {
     const selectList = this._elements.selectList;
-    const actionList = this._elements.actionList;
     const items = this.items.getAll();
     const actions = this.actions.getAll();
     const itemCount = items.length;
     const actionCount = actions.length;
-    let selectListItem;
-    let actionListItem;
 
     this._isPopulatingLists = true;
 
-    // we empty the existing items before populating the lists again
+    // we empty the existing items before populating the list again
     selectList.items.clear();
-    actionList.items.clear();
 
-    // adds the items to the selectList
+    // adds the items to the list
     for (let i = 0 ; i < itemCount ; i++) {
       const item = items[i];
-      selectListItem = this._getSelectListItem(item);
+      const selectListItem = this._getSelectListItem(item);
 
       selectListItem.icon = item.icon;
       selectListItem.setAttribute('aria-checked', item.selected);
@@ -719,28 +728,15 @@ const CycleButton = Decorator(class extends BaseComponent(HTMLElement) {
       selectList.items.add(selectListItem);
     }
 
-    // adds any additional actions to the actions buttonList
-    if (actionCount > 0) {
-      for (let j = 0 ; j < actionCount ; j++) {
-        const action = actions[j];
+    // adds any additional actions to the same list, after the items
+    for (let j = 0 ; j < actionCount ; j++) {
+      const actionListItem = this._getActionListItem(actions[j]);
+      actionListItem._elements.icon.setAttribute('aria-hidden', true);
 
-        actionListItem = this._getActionListItem(action);
-        actionListItem.disabled = action.disabled;
-        actionListItem.icon = action.icon;
-        actionListItem._elements.icon.setAttribute('aria-hidden', true);
+      // Visually separates the actions from the items
+      actionListItem.classList.toggle('_coral-CycleButton-actionItem--first', j === 0 && itemCount > 0);
 
-        actionList.items.add(actionListItem);
-      }
-
-      this._elements.actionList.removeAttribute('hidden');
-
-      if (itemCount > 0) {
-        this._elements.separator.removeAttribute('hidden');
-      }
-    }
-    else {
-      this._elements.actionList.setAttribute('hidden', '');
-      this._elements.separator.setAttribute('hidden', '');
+      selectList.items.add(actionListItem);
     }
 
     commons.nextFrame(() => {
