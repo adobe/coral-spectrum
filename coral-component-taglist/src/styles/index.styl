@@ -36,8 +36,14 @@
   margin: calc(var(--spectrum-medium-taggroup-tag-gap-x) / 2);
 }
 
+._coral-Tags-item { 
+  -webkit-user-select: text;
+  user-select: text; 
+}
+
 ._coral-Tags-itemLabel {
   white-space: normal;
+  cursor: text;
 }
 
 @require 'light';
